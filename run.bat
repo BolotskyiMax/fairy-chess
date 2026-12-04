@@ -31,7 +31,7 @@ where cl >nul 2>&1 || goto :no_msvc
 
 if not exist "cpp_engine\build" mkdir "cpp_engine\build"
 rem Explicit list (not *.cpp), so stray old files in cpp_engine never break the build
-set "ENGINE_SRC=cpp_engine\Piece.cpp cpp_engine\PieceFactory.cpp cpp_engine\Board.cpp cpp_engine\Game.cpp cpp_engine\Json.cpp cpp_engine\EngineServer.cpp"
+set "ENGINE_SRC=cpp_engine\Piece.cpp cpp_engine\PieceFactory.cpp cpp_engine\Board.cpp cpp_engine\Game.cpp cpp_engine\Json.cpp cpp_engine\EngineServer.cpp cpp_engine\Buff.cpp cpp_engine\Buffs.cpp"
 if /i "%~1"=="test" goto :tests
 
 rem --- 3. Build the engine (compiler output goes to cpp_engine\build\build.log)

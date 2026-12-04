@@ -24,6 +24,8 @@ class ChessBoardWidget(QWidget):
     LAST_MOVE = QColor(255, 255, 51, 110)
     SELECTED = QColor(20, 85, 30, 120)
     TARGET = QColor(20, 85, 30, 110)
+    EXTRA = QColor(255, 140, 0, 110)      # the piece that makes extra moves
+    BADGE = QColor("#D4A017")             # number of buffs on a piece
 
     def __init__(self, pieces_dir: str, parent=None):
         super().__init__(parent)
@@ -33,6 +35,8 @@ class ChessBoardWidget(QWidget):
         self._legal: list = []
         self._last_move: Optional[dict] = None
         self._check_square = -1
+        self._extra_square = -1
+        self._draft_square = -1
         self._selected: Optional[int] = None
         self._interactive = True
 
@@ -53,6 +57,17 @@ class ChessBoardWidget(QWidget):
         self._legal = state.get("legal_moves", [])
         self._last_move = state.get("last_move")
         self._check_square = state.get("check_square", -1)
+        extra = state.get("extra")
+        self._extra_square = extra["square"] if extra else -1
+        draft = state.get("draft")
+        self._draft_square = draft["square"] if draft else -1
+
+        if self._extra_square >= 0:
+            # Extra move: only this piece may move, so select it right away.
+            self._selected = self._extra_square
+            self.selection_changed.emit(self._piece(self._selected))
+            self.update()
+            return
 
         # Keep the selection only if the same piece is still on that square.
         current = self._piece(self._selected) if self._selected is not None else None
@@ -61,6 +76,12 @@ class ChessBoardWidget(QWidget):
         else:
             self.selection_changed.emit(current)
         self.update()
+
+    def selected_square(self) -> Optional[int]:
+        return self._selected
+
+    def piece_at(self, sq: Optional[int]) -> Optional[dict]:
+        return self._piece(sq)
 
     def set_interactive(self, interactive: bool) -> None:
         self._interactive = interactive
@@ -144,18 +165,56 @@ class ChessBoardWidget(QWidget):
                 painter.fillRect(rect, self.LAST_MOVE)
             if sq == self._selected:
                 painter.fillRect(rect, self.SELECTED)
+            if sq in (self._extra_square, self._draft_square):
+                painter.fillRect(rect, self.EXTRA)
             if sq == self._check_square:
                 self._draw_check(painter, rect)
 
             piece = self._board[sq]
-            if piece and piece["code"] in self._renderers:
-                m = rect.width() * 0.06
-                self._renderers[piece["code"]].render(painter, rect.adjusted(m, m, -m, -m))
+            if piece:
+                self._draw_piece(painter, rect, piece)
 
             if sq in targets:
                 self._draw_target(painter, rect, capture=piece is not None)
 
         self._draw_coordinates(painter)
+
+    def _draw_piece(self, painter: QPainter, rect: QRectF, piece: dict) -> None:
+        m = rect.width() * 0.06
+        inner = rect.adjusted(m, m, -m, -m)
+        if piece.get("phantom"):
+            # A phantom looks like a see-through bishop of its colour.
+            renderer = self._renderers.get(piece["code"][0] + "B")
+            if renderer:
+                painter.save()
+                painter.setOpacity(0.4)
+                renderer.render(painter, inner)
+                painter.restore()
+            return
+        renderer = self._renderers.get(piece["code"])
+        if renderer:
+            painter.save()
+            if piece.get("ghost"):
+                painter.setOpacity(0.6)  # ghost pawn of a rook ("They won't expect this")
+            renderer.render(painter, inner)
+            painter.restore()
+
+        count = len(piece.get("buffs", []))
+        if count:
+            r = rect.width() * 0.13
+            center = QPointF(rect.right() - r - 2, rect.top() + r + 2)
+            painter.save()
+            painter.setPen(QPen(QColor("#5a4300"), 1.2))
+            painter.setBrush(self.BADGE)
+            painter.drawEllipse(center, r, r)
+            font = QFont(self.font())
+            font.setBold(True)
+            font.setPointSizeF(max(7.0, r * 0.95))
+            painter.setFont(font)
+            painter.setPen(QColor("black"))
+            painter.drawText(QRectF(center.x() - r, center.y() - r, 2 * r, 2 * r),
+                             Qt.AlignmentFlag.AlignCenter, str(count))
+            painter.restore()
 
     @staticmethod
     def _draw_check(painter: QPainter, rect: QRectF) -> None:

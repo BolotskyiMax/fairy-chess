@@ -127,7 +127,17 @@ bool Board::isSquareAttacked(int sq, Color by) const {
 
 bool Board::inCheck(Color c) const {
     const int king = kingSquare(c);
-    return king != Square::None && isSquareAttacked(king, opposite(c));
+    if (king == Square::None) return false;
+    // "Almost had 'em": a king with this buff may stand next to the enemy king -
+    // then the enemy king's attack does not count as check.
+    const bool ignoreKing = squares_[king]->hasBuff(BuffIds::AlmostHadEm);
+    const Bitboard target = Square::bit(king);
+    for (int from = 0; from < 64; ++from) {
+        const Piece* p = squares_[from].get();
+        if (p == nullptr || p->color() == c || (ignoreKing && p->isRoyal())) continue;
+        if (p->attacks(*this, from) & target) return true;
+    }
+    return false;
 }
 
 int Board::material(Color c) const {
@@ -204,34 +214,116 @@ void Board::updateCastlingRights(int sq) {
     }
 }
 
-std::unique_ptr<Piece> Board::applyMove(const Move& move) {
-    std::unique_ptr<Piece> captured;
-    if (move.isCapture()) captured = take(move.captureSquare);
-
+MoveOutcome Board::applyMove(const Move& move, MoveMode mode) {
+    MoveOutcome outcome;
+    const bool counts = mode != MoveMode::Extra;
     std::unique_ptr<Piece> mover = take(move.from);
-    const bool resetClock = captured != nullptr || mover->resetsFiftyMoveClock();
-    mover->recordMove(move.to);
+    const Color color = mover->color();
 
-    if (move.promotion != 0) {
-        // The pawn becomes a brand-new ("clean") piece of the chosen type.
-        auto promoted = factory_->create(move.promotion, mover->color(), mover->id());
+    if (move.isCapture()) {
+        if (auto captured = take(move.captureSquare)) outcome.removed.push_back(std::move(captured));
+        updateCastlingRights(move.captureSquare);
+    }
+    // "I like to wait...": enemy pieces on the knight's path (never the king).
+    for (int sq = 0; sq < 64 && move.destroy; ++sq) {
+        if ((move.destroy & Square::bit(sq)) && isCapturable(sq, color)) {
+            outcome.removed.push_back(take(sq));
+            updateCastlingRights(sq);
+        }
+    }
+
+    const bool resetClock = !outcome.removed.empty() || mover->resetsFiftyMoveClock();
+    const int landing = move.stay ? move.from : move.to;
+    mover->recordMove(landing, counts);
+
+    std::unique_ptr<Piece> swapped;
+    if (move.swapWith != Square::None) swapped = take(move.swapWith);
+
+    if (move.promotion != 0 && !move.stay) {
+        // The pawn becomes a brand-new ("clean") piece of the chosen type: no buffs, no counters.
+        auto promoted = factory_->create(move.promotion, color, mover->id());
         promoted->setStartSquare(move.to);
         mover = std::move(promoted);
     }
-    put(move.to, std::move(mover));
+    put(landing, std::move(mover));
+
+    if (swapped) {
+        if (move.swapCounts) swapped->recordMove(move.from, counts);
+        else swapped->relocate(move.from);
+        put(move.from, std::move(swapped));
+    }
 
     if (move.isCastling()) {
         std::unique_ptr<Piece> rook = take(move.rookFrom);
-        rook->recordMove(move.rookTo);  // castling counts as a rook move too
+        rook->recordMove(move.rookTo, counts);  // castling counts as a rook move too
         put(move.rookTo, std::move(rook));
         updateCastlingRights(move.rookFrom);
     }
+
+    removeLinked(outcome);
 
     updateCastlingRights(move.from);
     updateCastlingRights(move.to);
     enPassant_ = move.enPassantTarget;
     halfmove_ = resetClock ? 0 : halfmove_ + 1;
+    if (mode == MoveMode::Normal) passTurn();
+    return outcome;
+}
+
+void Board::passTurn() {
     if (side_ == Color::Black) ++fullmove_;
     side_ = opposite(side_);
-    return captured;
+}
+
+// A captured phantom takes its bishop with it, and a captured bishop takes its phantoms.
+void Board::removeLinked(MoveOutcome& outcome) {
+    for (size_t i = 0; i < outcome.removed.size(); ++i) {
+        const Piece& gone = *outcome.removed[i];
+        for (int sq = 0; sq < 64; ++sq) {
+            const Piece* p = squares_[sq].get();
+            if (p == nullptr || p->color() != gone.color()) continue;
+            const bool linked = (gone.linkedPieceId() != 0 && p->id() == gone.linkedPieceId()) ||
+                                (p->linkedPieceId() != 0 && p->linkedPieceId() == gone.id());
+            if (linked) outcome.removed.push_back(take(sq));
+        }
+    }
+}
+
+void Board::placePiece(int sq, std::unique_ptr<Piece> piece) {
+    if (squares_[sq]) take(sq);
+    put(sq, std::move(piece));
+}
+
+std::unique_ptr<Piece> Board::removePiece(int sq) {
+    return take(sq);
+}
+
+int Board::placePhantom(int sq, Color color, int bishopId) {
+    const int id = nextId_++;
+    auto phantom = std::make_unique<Phantom>(color, id, bishopId);
+    phantom->setStartSquare(sq);
+    placePiece(sq, std::move(phantom));
+    return id;
+}
+
+int Board::createPiece(char symbol, Color color, int sq) {
+    const int id = nextId_;
+    placeNew(symbol, color, sq);
+    return id;
+}
+
+Piece* Board::transformPiece(int sq, char symbol, const std::string& skipBuff) {
+    std::unique_ptr<Piece> old = take(sq);
+    auto piece = factory_->create(symbol, old->color(), old->id());
+    piece->copyStateFrom(*old, skipBuff);
+    Piece* raw = piece.get();
+    put(sq, std::move(piece));
+    return raw;
+}
+
+int Board::squareOf(int pieceId) const {
+    for (int sq = 0; sq < 64; ++sq) {
+        if (squares_[sq] && squares_[sq]->id() == pieceId) return sq;
+    }
+    return Square::None;
 }

@@ -19,7 +19,9 @@ public:
 
 private:
     static std::string pieceJson(const Piece& piece);
-    static std::string moveJson(const Move& move);
+    static std::string moveJson(const Move& move, const Board* board = nullptr);
+    static std::string moveLabel(const Move& move, const Board& board);
+    static std::string buffJson(const Buff& buff);
 };
 
 class EngineServer {
@@ -36,6 +38,7 @@ private:
     void registerDefaultHandlers();
 
     std::string onMove(const JsonObject& request);
+    std::string onAction(bool ok, const std::string& error);
 
     std::istream& in_;
     std::ostream& out_;

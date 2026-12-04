@@ -15,7 +15,9 @@ std::unique_ptr<Piece> PieceFactory::create(char symbol, Color color, int id) co
     if (it == creators_.end()) {
         throw std::invalid_argument(std::string("Unknown piece symbol: ") + symbol);
     }
-    return it->second->create(color, id);
+    auto piece = it->second->create(color, id);
+    piece->setPool(BuffCatalog::instance().poolFor(symbol));  // every new piece starts with a full pool
+    return piece;
 }
 
 std::shared_ptr<PieceFactory> PieceFactory::createStandard() {

@@ -16,18 +16,23 @@
 - шах, мат, пат, нічия через триразове повторення позиції та правило 50 ходів;
 - Undo / Redo;
 - графічний інтерфейс: підсвітка можливих ходів, останнього ходу та шаху, історія в шаховій нотації, взяті фігури й матеріал, інформація про будь-яку фігуру за кліком (id, кількість ходів, шлях);
-- тести рушія (`run.bat test`).
+- тести рушія (`run.bat test`);
+- **система бафів:** лічильники ходів і очок у кожної фігури (з переносом надлишку), видача бафу за умовами, вікно **Buff Draft**;
+- **фази ходу:** звичайний хід → додаткові ходи (їх можна пропустити, додатковим ходом не можна ставити шах) → Buff Draft;
+- **усі 18 бафів**: фантом Setup Bishop, воскресіння коня, вибір шляху букви Г, пішаки-привиди, перетворення тури на ферзя, безкоштовні телепорти, обмін короля з турою, кидки d12 з запам'ятовуванням ефектів;
+- кидки визначаються наперед (на хід уперед) і зберігаються в знімках, тож Undo/Redo їх не змінює;
+- меню **Debug**: *Give buff to selected piece* (Ctrl+B) і *Set queen dice* (Ctrl+D) — для перевірки й демонстрації.
 
-**Далі:** система бонусів (Decorator), фази ходу (State), вікно Buff Draft, режим «людина — комп'ютер» (бот).
+**Далі:** режим «людина — комп'ютер» (бот).
 
-## Система бафів (у розробці)
+## Система бафів
 
 ### Загальні правила
 - Кожен тип фігури має пул із 3 бафів. Коли фігура виконує умову, гравець бачить усі бафи, що лишились у її пулі, і вибирає один (**Buff Draft**). Бафи накопичуються.
 - **Умова за ходами:** вибір бафу одразу в кінці ходу. **Умова за очками взяття:** на початку наступного ходу гравця (якщо фігура жива). Обидві умови одним ходом дають 2 бафи. Максимум 1 баф за взяття за хід, надлишок очок переноситься.
 - **Цінність фігур:** пішак 1, кінь 3, слон 4, тура 5, ферзь 9.
 - Додаткові ходи й Develop Queen у лічильник ходів не йдуть; рокіровка й обмін короля з турою дають +1 обом фігурам.
-- Додатковий хід робить та фігура, що має баф. Короля не можна взяти — тільки мат. Кожен хід, зокрема додатковий, має лишати свого короля не під шахом.
+- Додатковий хід робить та фігура, що має баф. Короля не можна взяти — тільки мат. Кожен хід, зокрема додатковий, має лишати свого короля не під шахом. Додатковим ходом не можна ставити шах.
 - При перетворенні пішака його бафи й лічильники зникають: це нова «чиста» фігура.
 - **Воскресіння** (кінь, ферзь): фігура повертається на останнє поле зі своєї історії, яке порожнє і з якого вона не дає шаху. Якщо такого немає — ставиться на будь-яке порожнє поле, але власник пропускає хід.
 
@@ -71,7 +76,7 @@
 ### Ферзь
 | Баф | Що робить |
 |---|---|
-| **Develop Queen** | Перед ходом — телепорт на випадкове порожнє поле, яке б'є ферзь (без шаху), потім звичайний хід. |
+| **Develop Queen** | Перед ходом — за бажанням телепорт на випадкове порожнє поле, яке б'є ферзь (без шаху), потім звичайний хід. |
 | **Ready to promote queen** | На початку ходу кидок d12 — ферзь отримує на цей хід послаблену копію бафу іншої фігури (таблиця нижче). |
 | **Checkmate** | Усі кидки ферзя подвоюються: 2 ефекти за хід, 2 телепорти Develop Queen. |
 
@@ -86,8 +91,34 @@
 | 7, 9 | Під час руху можна перестрибнути 1 фігуру (обидва разом — 2) |
 | 8 | Якщо ферзя візьмуть, вона воскресає через 1 хід |
 | 10 | Поодинці нічого; з другим кубиком запам'ятовує другий ефект назавжди |
-| 11 | Створює звичайного пішака біля ферзя (з ефектом 10 — двох) |
+| 11 | Створює звичайного пішака біля ферзя |
 | 12 | Телепорт поруч зі своїм королем, після чого ферзь ще ходить |
+
+**Уточнення до d12:**
+- 10 + 10 випасти не може.
+- Ефекти 3, 8 і 11 у парі з 10 не запам'ятовуються, а просто дають свій звичайний ефект.
+- Коли незапам'ятованими лишились тільки 3, 8, 10 і 11 (усі інші вже запам'ятовані): ефект 3, коли випадає, запам'ятовується, а 8 і 11 щоразу спрацьовують подвійно (2 воскресіння, 2 пішаки). Для цього пара з 10 не потрібна.
+- 7 і 9 разом (зокрема коли обидва запам'ятовані) дозволяють перестрибнути 2 фігури.
+- Усі кидки (d12 і поле телепорту Develop Queen) визначаються наперед і зберігаються в історії ходу, тож Undo/Redo їх не змінює. Бот знає наступний кидок суперника і рахує під час роздумів людини. Гравець бачить, що випало боту, після ходу бота.
+- Якщо заздалегідь вибране поле телепорту на момент телепорту зайняте або з нього ферзь дає шах, береться наступне доступне поле в заздалегідь визначеному порядку.
+
+**Інші уточнення:**
+- Коли пул порожній, ходи й очки далі накопичуються: коли Everyone deserves protection повертається в пул, кінь може одразу взяти його.
+- Пішаки-привиди — звичайні пішаки (ходять, б'ють, перетворюються, їх можна взяти, рахуються в матеріал). «Привидами» звуться лише тому, що тура з бафом They won't expect this проходить крізь них.
+- Шлях букви Г (спершу на 2 поля, потім на 1, чи навпаки) гравець вибирає сам; перестрибнутими вважаються 2 проміжні поля вибраного шляху (для Kingside Knight та I like to wait…).
+- Ефект 1/6 знімає заборону на взяття з ефекту 3.
+- I can improve some abilities рахує всі свої фігури, які хоч раз мали 3 бафи, зокрема вже взяті.
+
+**Рішення, прийняті під час реалізації:**
+- Пішак-привид і пішак ефекту 11 з'являються на вільному полі поруч із фігурою: спершу попереду, потім збоку, потім позаду; ніколи на 1-й чи 8-й горизонталі. Якщо поруч немає вільного поля, пішак не з'являється.
+- Тура з They won't expect this проходить лише крізь власних привидів. Після Queen almost ready ферзь проходить крізь них у всіх напрямках.
+- Безкоштовні телепорти (Sendin' castle, Develop Queen, ефект 12) робляться до звичайного ходу, не йдуть у лічильник ходів і ніколи не дають шаху. Телепорт ефекту 3 — це сам хід (закінчує хід і рахується).
+- Sendin' castle після використання зникає зовсім (не повертається в пул).
+- They almost had me: обмін — це хід короля, тому підходить і для додаткових ходів.
+- I can improve some abilities дає додаткові ходи після звичайного ходу короля.
+- «Половинна дальність» ефекту 5 — не далі ніж на 3 поля.
+- Ефекти d12 діють від початку ходу власника до початку його наступного ходу. Ефект 8 захищає ферзя на цей час; узятий ферзь повертається на початку наступного ходу власника (за правилом воскресіння).
+- Якщо в гравця кілька ферзів з Ready to promote queen, вони користуються тими самими кубиками.
 
 ### Король
 | Баф | Що робить |
@@ -103,7 +134,9 @@ cpp_engine/
   Piece.h/.cpp          ієрархія фігур (Piece -> SlidingPiece / LeaperPiece -> Bishop, Rook, ...)
   PieceFactory.h/.cpp   створення фігур (Factory Method + реєстр)
   Board.h/.cpp          дошка: об'єкти фігур + bitboard-кеш, генерація легальних ходів
-  Game.h/.cpp           партія: статус, нотація, повторення, Undo/Redo (Command + Memento)
+  Buff.h/.cpp           каркас бафів: Decorator руху, базовий Buff, BuffCatalog (пули)
+  Buffs.h/.cpp          усі 18 бафів і їхні декоратори, ефекти d12
+  Game.h/.cpp           партія: статус, нотація, повторення, фази ходу (State), кидки, Undo/Redo (Command + Memento)
   Json.h/.cpp           розбір запитів
   EngineServer.h/.cpp   протокол stdin/stdout, серіалізація стану
   main.cpp              точка входу, з'єднання конкретних класів
@@ -113,13 +146,14 @@ python_ui/
   board_widget.py       малювання дошки та обробка кліків
   engine_adapter.py     зв'язок з рушієм (Adapter)
   promotion_dialog.py   вибір фігури при перетворенні пішака
+  buff_dialogs.py       вікно Buff Draft і вибір варіанта ходу
   demo_ipc.py           демонстрація обміну C++ <-> Python
   Pieces/               SVG-фігури
 ```
 
 ## Архітектура
 Усі правила гри знаходяться в C++-рушії. Python-інтерфейс лише показує стан і передає кліки. Процеси обмінюються JSON-рядками через `stdin` / `stdout`, одна відповідь на кожен запит (докладніше — у розділі «Виклик C++ ↔ Python»).
-Команди: `new_game`, `state`, `move`, `undo`, `redo`, `load_fen`, `quit`. Помилки повертаються як `{"status":"error","message":"..."}`.
+Команди: `new_game`, `state`, `move`, `skip`, `pick_buff`, `undo`, `redo`, `load_fen`, `quit` (+ `debug_grant`, `debug_dice`). Помилки повертаються як `{"status":"error","message":"..."}`.
 
 Клітинки нумеруються від 0 (a8) до 63 (h1).
 
@@ -147,12 +181,20 @@ classDiagram
         -int id_
         -int moveCount_
         -vector~int~ path_
+        -vector~Buff~ buffs_
+        -vector~Buff~ pool_
+        -int buffMoves_
+        -int captureProgress_
         +symbol() char*
         +value() int*
         +clone() Piece*
-        +generateMoves(board, from, out)*
-        +attacks(board, from) Bitboard*
-        +recordMove(to)
+        +buffRule() BuffRule*
+        +generateMoves(board, from, out)
+        +attacks(board, from) Bitboard
+        +baseMoves(board, from, out)*
+        +baseAttacks(board, from) Bitboard*
+        +takeFromPool(buffId) bool
+        +recordMove(to, countsForBuffs)
     }
     class SlidingPiece {
         <<abstract>>
@@ -170,6 +212,58 @@ classDiagram
     SlidingPiece <|-- Queen
     LeaperPiece <|-- Knight
     LeaperPiece <|-- King
+    SlidingPiece <|-- Phantom
+
+    class Movement {
+        <<interface>>
+        +generate(board, self, from, out)
+        +attacks(board, self, from) Bitboard
+    }
+    class BaseMovement
+    class BuffDecorator {
+        #Movement inner_
+    }
+    Movement <|.. BaseMovement
+    Movement <|.. BuffDecorator
+    BuffDecorator o-- Movement : inner
+    BuffDecorator <|-- AlekhinesGunMovement
+    BuffDecorator <|-- BongcloudMovement
+    BuffDecorator <|-- GladMovement
+    BuffDecorator <|-- CoverMyAnglesMovement
+    BuffDecorator <|-- KnightPathMovement
+    BuffDecorator <|-- GhostPassMovement
+    BuffDecorator <|-- QueenEffectsMovement
+    BuffDecorator <|-- RookSwapMovement
+    Piece --> Movement : movement_
+
+    class Buff {
+        <<abstract>>
+        +id() string
+        +decorate(inner) Movement
+        +onMove(event, effects)
+        +resurrects() bool
+    }
+    class BuffCatalog {
+        <<singleton>>
+        +find(id) Buff
+        +poolFor(symbol) vector~Buff~
+    }
+    class TurnEffects {
+        <<interface>>
+        +grantExtraMove(key, range)
+        +grantExtraMoves(key, count)
+        +leavePhantom(square)
+    }
+    class GainEffects {
+        <<interface>>
+        +spawnGhostPawn(rookId)
+        +turnIntoQueen(pieceId)
+    }
+    Buff ..> Movement : creates decorator
+    Buff ..> TurnEffects : uses
+    Buff ..> GainEffects : uses
+    BuffCatalog o-- Buff
+    Piece o-- Buff : buffs, pool
 
     class PieceCreator {
         <<interface>>
@@ -191,14 +285,19 @@ classDiagram
         -Bitboard occupied_ x2
         +clone() Board
         +legalMoves() vector~Move~
-        +applyMove(move) Piece
+        +applyMove(move, mode) MoveOutcome
+        +passTurn()
+        +placePhantom(sq, color, bishopId)
         +isSquareAttacked(sq, color) bool
     }
     Board *-- Piece : 0..32
     Board --> PieceFactory : uses
 
     class Game {
-        +tryMove(from, to, promo) bool
+        -TurnState turn_
+        +tryMove(from, to, promo, option) bool
+        +trySkip() bool
+        +tryPickBuff(buffId) bool
         +undo() bool
         +redo() bool
         +saveState() GameMemento
@@ -210,7 +309,22 @@ classDiagram
         +execute(game)
         +undo(game)
     }
-    class MoveCommand
+    class GameAction
+    class TurnPhase {
+        <<abstract>>
+        +name() string
+        +legalMoves(game) vector~Move~
+        +play(game, move)
+        +skip(game)
+        +pickBuff(game, buffId)
+    }
+    TurnPhase <|-- MovePhase
+    TurnPhase <|-- ExtraMovePhase
+    TurnPhase <|-- DraftPhase
+    TurnPhase <|-- GameOverPhase
+    Game --> TurnPhase : phase_
+    Game ..|> TurnEffects : Game::Effects
+    Game ..|> GainEffects : Game::GainHandler
     class CommandHistory {
         +execute(command, game)
         +undo(game) bool
@@ -218,9 +332,9 @@ classDiagram
     }
     Game *-- Board
     Game *-- CommandHistory
-    GameCommand <|.. MoveCommand
+    GameCommand <|.. GameAction
     CommandHistory o-- GameCommand
-    MoveCommand --> GameMemento : before / after
+    GameAction --> GameMemento : before / after
     Game ..> GameMemento : creates
 
     class EngineServer {
@@ -241,12 +355,16 @@ classDiagram
     class MainWindow
     class ChessBoardWidget
     class PromotionDialog
+    class BuffDraftDialog
+    class MoveOptionDialog
     MainWindow --> EngineAdapter
     MainWindow *-- ChessBoardWidget
     MainWindow ..> PromotionDialog
+    MainWindow ..> BuffDraftDialog
+    MainWindow ..> MoveOptionDialog
     EngineAdapter ..> EngineServer : JSON via stdin and stdout
 ```
-Верхня частина — C++-рушій, нижня (`EngineAdapter`, `MainWindow`, `ChessBoardWidget`, `PromotionDialog`) — Python-інтерфейс.
+Верхня частина — C++-рушій, нижня (`EngineAdapter`, `MainWindow`, `ChessBoardWidget`, діалоги) — Python-інтерфейс. Конкретні бафи (`AlekhinesGun`, `SetupBishop`, `WaitForMistake`…) — нащадки `Buff` у `Buffs.h`; на діаграмі показано лише їхні декоратори.
 
 ## Обрані патерни та обґрунтування
 | Патерн | Де в коді | Чому саме він |
@@ -254,16 +372,17 @@ classDiagram
 | **Template Method** | `SlidingPiece`, `LeaperPiece` | Слон, тура й ферзь рухаються за одним алгоритмом («ковзай у напрямку до першої фігури»), а кінь і король — за іншим («стрибни на фіксований зсув»). Алгоритм написаний один раз у батьківському класі, нащадки задають лише свої напрямки. Без дублювання коду. |
 | **Prototype** (породжувальний) | `Piece::clone()`, `Board::clone()` | Щоб перевірити, чи хід легальний, рушій робить його на копії дошки. Через вказівник на базовий `Piece` тип фігури невідомий, тож скопіювати фігуру разом з її станом (лічильник ходів, шлях, а згодом бафи) може лише вона сама. Ті самі копії використовуються для знімків Undo/Redo. |
 | **Factory Method** (породжувальний) | `PieceCreator`, `ConcretePieceCreator<T>`, `PieceFactory` | Фігури створюються за літерою (розстановка з FEN, перетворення пішака) без `switch` за типом. Нова фігура додається одним `registerCreator()`, решта коду не змінюється (принцип O). |
-| **Command** (поведінковий) | `GameCommand`, `MoveCommand`, `CommandHistory` | Кожен хід — окремий об'єкт з `execute()` / `undo()`, а стеки команд дають Undo/Redo. Нові дії (вибір бафу, телепорт) стануть новими класами команд без змін у механізмі історії. |
+| **Command** (поведінковий) | `GameCommand`, `GameAction`, `CommandHistory` | Кожна дія гравця (хід, додатковий хід, пропуск, вибір бафу) — окремий об'єкт з `execute()` / `undo()`, а стеки команд дають Undo/Redo. Нова дія не потребує змін у механізмі історії. |
 | **Memento** (поведінковий) | `GameMemento` | Команда зберігає повний знімок гри до і після ходу. З бафами, фантомами й випадковими кидками «зворотний хід» вручну був би дуже складним і ненадійним, а знімок відновлює все точно. Знімок закритий: читати його може лише `Game`. |
 | **Adapter** (структурний) | `EngineAdapter` (Python) | GUI бачить один простий метод `send(dict) -> dict` замість процесів, каналів, потоків і тайм-аутів. Транспорт (зараз `stdin`/`stdout`) можна замінити, наприклад на REST, не змінюючи GUI. |
-| **Decorator** (структурний) — *заплановано* | бафи фігур | Бафи накладаються на фігуру й накопичуються. Декоратор дозволяє «обгортати» фігуру бафами в будь-якій комбінації замість класів на кшталт `KnightWithLeapAndPhoenix`. |
-| **State** (поведінковий) — *заплановано* | фази ходу | Хід складається з фаз: кидки на початку ходу → pre-move → хід → додаткові ходи → Buff Draft. Кожна фаза — окремий стан зі своїми дозволеними діями замість великого `if` за номером фази. |
+| **Decorator** (структурний) | `Movement`, `BaseMovement`, `BuffDecorator` і його нащадки (`Buffs.h`) | Рух фігури — ланцюжок шарів: усередині власні правила фігури, а кожен баф обгортає ланцюжок ще одним шаром, який додає або змінює ходи. Бафи комбінуються в будь-якому порядку без класів на кшталт `KnightWithLeapAndPhoenix`. Бафи, що змінюють уже згенеровані ходи (вибір шляху коня, «стати чи лишитися»), стоять у зовнішньому шарі. |
+| **State** (поведінковий) | `TurnPhase`: `MovePhase`, `ExtraMovePhase`, `DraftPhase`, `GameOverPhase` | Хід складається з фаз. Кожна фаза — окремий стан, що сам вирішує, які дії зараз дозволені (хід, пропуск, вибір бафу), замість великого `if` за номером фази. Згодом додадуться фази кидків d12 і телепорту. |
+| **Singleton** (породжувальний) | `BuffCatalog` | Єдиний реєстр усіх бафів і пулів кожного типу фігури. Бафи незмінні, тож усі фігури ділять одні й ті самі об'єкти. |
 | **Strategy** (поведінковий) — *заплановано* | бот | Алгоритм вибору ходу ботом можна буде замінювати (простий, глибший пошук, з урахуванням бафів) без змін у решті рушія. |
 
 **SOLID:**
 - **S** — кожен клас має одну відповідальність: `Board` (правила позиції), `Game` (партія та історія), `StateSerializer` (JSON), `EngineAdapter` (зв'язок).
-- **O** — нова фігура = новий клас + `registerCreator()`, нова команда протоколу = `registerHandler()`.
+- **O** — нова фігура = новий клас + `registerCreator()`, нова команда протоколу = `registerHandler()`, новий баф = клас `Buff` (+ декоратор) і один рядок у `BuffCatalog`.
 - **D** — `Board` отримує `PieceFactory` ззовні; конкретні класи обираються лише в `main.cpp`; GUI працює з рушієм лише через `EngineAdapter`.
 
 ## Виклик C++ ↔ Python
@@ -298,6 +417,19 @@ C++ -> Python: {"status": "ok", "state": "playing", "turn": "black", "history": 
 Python -> C++: {"cmd": "move", "from": 12, "to": 36, "promo": ""}
 C++ -> Python: {"status": "error", "message": "Illegal move"}
 ```
+
+**Команди протоколу:**
+| Команда | Поля | Що робить |
+|---|---|---|
+| `state`, `new_game`, `undo`, `redo`, `quit` | — | стан гри, нова партія, Undo/Redo, вихід |
+| `load_fen` | `fen` | позиція з FEN |
+| `move` | `from`, `to`, `promo`, `option` | хід; `option` вибирає варіант: 1 — взяти й лишитися, 2 — інший шлях коня, 3 — телепорт Develop Queen, 4 — Sendin' castle, 5 — телепорт до короля (d12: 12), 6 — телепорт будь-куди (d12: 3), 7 — обмін короля з турою |
+| `skip` | — | пропустити решту додаткових ходів |
+| `pick_buff` | `buff` | вибір у Buff Draft |
+| `debug_grant` | `square`, `buff` | видати баф з пулу одразу (для перевірки) |
+| `debug_dice` | `d1`, `d2` | задати кубики d12 цього ходу (для перевірки) |
+
+У відповіді крім позиції є `phase` (`move` / `extra` / `draft` / `over`), `can_skip`, `extra`, `draft`, `dice` (d12 гравця, що ходить), а в кожної фігури — `buffs`, `pool`, `progress`, `ghost`, `effects`, `remembered`, `resurrect`.
 
 ## Мінімальний робочий сценарій (MVP)
 1. Користувач запускає `run.bat`: скрипт компілює C++-рушій у `chess_engine.exe` і відкриває вікно PyQt6.

@@ -43,8 +43,20 @@ struct Direction {
     int dCol;
 };
 
+// Variants of a move with the same from/to squares (the GUI asks which one the player wants).
+enum MoveOption : int {
+    OptionNormal = 0,
+    OptionStay = 1,     // "Glad I didn't overcommit": capture without moving
+    OptionAltPath = 2,  // knight: the other path of the L (short leg first)
+    OptionDevelopTeleport = 3,  // Develop Queen: free teleport before the move
+    OptionCastleTeleport = 4,   // Sendin' castle: free teleport next to the own king
+    OptionKingTeleport = 5,     // queen d12 effect 12: free teleport next to the own king
+    OptionAnyTeleport = 6,      // queen d12 effect 3: teleport to any empty square (ends the turn)
+    OptionRookSwap = 7,         // They almost had me: the king swaps with a rook
+};
+
 // A fully described move. Board::applyMove() executes it without knowing
-// which piece produced it, so special moves are encoded as data.
+// which piece produced it, so special moves (and buff effects) are encoded as data.
 struct Move {
     int from = Square::None;
     int to = Square::None;
@@ -54,10 +66,27 @@ struct Move {
     int enPassantTarget = Square::None; // square a pawn double push jumped over
     char promotion = 0;                 // 'Q', 'R', 'B', 'N' or 0
 
+    // --- buff effects
+    int option = OptionNormal;
+    bool stay = false;                  // the mover captures but stays on `from`
+    int swapWith = Square::None;        // Bongcloud: own pawn on `to` goes to `from`
+    Bitboard destroy = 0;               // enemy pieces removed along the knight's path
+    bool jumpedOver = false;            // the knight's path passed over some piece
+    int via1 = Square::None;            // the two squares the knight's path passes over
+    int via2 = Square::None;
+    bool teleport = false;              // the piece jumps to `to` (no capture)
+    bool freeAction = false;            // does not use up the turn (free teleports)
+    bool swapCounts = false;            // the swapped piece makes a counted move too (king <-> rook)
+
     bool isCapture() const { return captureSquare != Square::None; }
     bool isCastling() const { return rookFrom != Square::None; }
 
-    bool matches(int f, int t, char promo) const {
-        return from == f && to == t && promotion == promo;
+    bool matches(int f, int t, char promo, int opt = OptionNormal) const {
+        return from == f && to == t && promotion == promo && option == opt;
+    }
+
+    bool sameAs(const Move& o) const {
+        return from == o.from && to == o.to && promotion == o.promotion && option == o.option &&
+               captureSquare == o.captureSquare && swapWith == o.swapWith && stay == o.stay;
     }
 };

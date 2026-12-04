@@ -10,6 +10,15 @@
 #include <string>
 #include <vector>
 
+// Normal: a counted move and the turn passes to the opponent (perft, legality checks).
+// Hold:   a counted move, but the side keeps the turn (Game passes it when the turn really ends).
+// Extra:  an extra move - the side keeps the turn and the move does not count towards buffs.
+enum class MoveMode { Normal, Hold, Extra };
+
+struct MoveOutcome {
+    std::vector<std::unique_ptr<Piece>> removed;  // captured, destroyed and linked (phantom/bishop) pieces
+};
+
 class Board {
 public:
     // Dependency Inversion: the board gets its factory from outside.
@@ -28,6 +37,10 @@ public:
     const Piece* pieceAt(int sq) const { return squares_[sq].get(); }
     bool isEmpty(int sq) const { return (occupancy() & Square::bit(sq)) == 0; }
     bool isEnemy(int sq, Color of) const { return (occupancy(opposite(of)) & Square::bit(sq)) != 0; }
+    // An enemy piece that may be taken. The king is never captured - only checkmated.
+    bool isCapturable(int sq, Color by) const { return isEnemy(sq, by) && !squares_[sq]->isRoyal(); }
+    Piece* pieceAtMutable(int sq) { return squares_[sq].get(); }
+    int squareOf(int pieceId) const;                   // Square::None if the piece is not on the board
     Bitboard occupancy() const { return occupied_[0] | occupied_[1]; }
     Bitboard occupancy(Color c) const { return occupied_[colorIndex(c)]; }
 
@@ -47,7 +60,15 @@ public:
     std::vector<Move> legalMoves() const;
 
     // --- mutation (no legality check here; Game validates moves first)
-    std::unique_ptr<Piece> applyMove(const Move& move);  // returns the captured piece, if any
+    MoveOutcome applyMove(const Move& move, MoveMode mode = MoveMode::Normal);
+    void passTurn();                                   // ends the turn after extra moves
+    void placePiece(int sq, std::unique_ptr<Piece> piece);
+    std::unique_ptr<Piece> removePiece(int sq);
+    int placePhantom(int sq, Color color, int bishopId);  // returns the phantom's id
+    int createPiece(char symbol, Color color, int sq);    // a brand-new piece; returns its id
+    // Replaces the piece on `sq` by a new piece of another type with the same id and state
+    // (Rook -> Queen). The new piece gets the pool of its own type.
+    Piece* transformPiece(int sq, char symbol, const std::string& skipBuff);
 
     // Key used for threefold repetition: placement + side + castling + en passant.
     std::string positionKey() const;
@@ -57,6 +78,7 @@ private:
     std::unique_ptr<Piece> take(int sq);
     void placeNew(char symbol, Color color, int sq);
     void updateCastlingRights(int sq);
+    void removeLinked(MoveOutcome& outcome);
 
     std::shared_ptr<const PieceFactory> factory_;
     std::array<std::unique_ptr<Piece>, 64> squares_;
