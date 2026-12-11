@@ -39,6 +39,7 @@ class ChessBoardWidget(QWidget):
         self._draft_square = -1
         self._selected: Optional[int] = None
         self._interactive = True
+        self._flipped = False   # True: black at the bottom (remote game as black)
 
     @staticmethod
     def _load_svgs(pieces_dir: str) -> dict:
@@ -87,6 +88,11 @@ class ChessBoardWidget(QWidget):
         self._interactive = interactive
         self.update()
 
+    def set_flipped(self, flipped: bool) -> None:
+        if flipped != self._flipped:
+            self._flipped = flipped
+            self.update()
+
     def clear_selection(self) -> None:
         if self._selected is not None:
             self._selected = None
@@ -104,13 +110,18 @@ class ChessBoardWidget(QWidget):
 
     def _square_rect(self, sq: int) -> QRectF:
         x0, y0, s = self._geometry()
-        return QRectF(x0 + (sq % 8) * s, y0 + (sq // 8) * s, s, s)
+        row, col = divmod(sq, 8)
+        if self._flipped:
+            row, col = 7 - row, 7 - col
+        return QRectF(x0 + col * s, y0 + row * s, s, s)
 
     def _square_at(self, pos: QPointF) -> Optional[int]:
         x0, y0, s = self._geometry()
         col = int((pos.x() - x0) // s)
         row = int((pos.y() - y0) // s)
         if 0 <= row < 8 and 0 <= col < 8:
+            if self._flipped:
+                row, col = 7 - row, 7 - col
             return row * 8 + col
         return None
 
@@ -245,7 +256,9 @@ class ChessBoardWidget(QWidget):
         font.setPointSizeF(max(8.0, s * 0.16))
         painter.setFont(font)
         for i in range(8):
+            file_name = "abcdefgh"[7 - i] if self._flipped else "abcdefgh"[i]
+            rank_name = str(i + 1) if self._flipped else str(8 - i)
             painter.drawText(QRectF(x0 + i * s, y0 + 8 * s, s, 18),
-                             Qt.AlignmentFlag.AlignCenter, "abcdefgh"[i])
+                             Qt.AlignmentFlag.AlignCenter, file_name)
             painter.drawText(QRectF(x0 - 18, y0 + i * s, 16, s),
-                             Qt.AlignmentFlag.AlignCenter, str(8 - i))
+                             Qt.AlignmentFlag.AlignCenter, rank_name)

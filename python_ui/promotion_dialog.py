@@ -1,4 +1,4 @@
-"""Small modal dialog that asks which piece a pawn promotes to."""
+"""Невелике вікно: на яку фігуру перетворюється пішак."""
 from __future__ import annotations
 
 import os
@@ -8,13 +8,13 @@ from PyQt6.QtCore import QSize
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QDialog, QHBoxLayout, QPushButton
 
-CHOICES = [("Q", "Queen"), ("R", "Rook"), ("B", "Bishop"), ("N", "Knight")]
+CHOICES = [("Q", "Ферзь"), ("R", "Тура"), ("B", "Слон"), ("N", "Кінь")]
 
 
 class PromotionDialog(QDialog):
     def __init__(self, color: str, pieces_dir: str, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Promote pawn to...")
+        self.setWindowTitle("Перетворення пішака на...")
         self.choice: Optional[str] = None
 
         layout = QHBoxLayout(self)
